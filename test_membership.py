@@ -1,67 +1,52 @@
-import pytest
-from playwright.sync_api import Page, expect
 import re
-import os
-from dotenv import load_dotenv
+import pytest
+from conftest import RegistrationData
+from pages.home_page import HomePage
+from pages.registration_page import RegistrationPage
 
 
-load_dotenv()
-BASE_URL = "https://uda.ke/"
+@pytest.mark.smoke
+def test_membership_page_load(home_page: HomePage):
+    """Verify that the base homepage loads and URL matches domain target."""
+    home_page.navigate_home()
+    home_page.verify_url_contains(r"uda\.ke")
 
 
-def test_membership(page: Page):
-    page.goto(BASE_URL)
-    expect(page).to_have_url(BASE_URL)
+@pytest.mark.regression
+def test_uda_registration_flow(registration_page: RegistrationPage, registration_data: RegistrationData):
+    """Test full user registration submission flow using valid environment credentials."""
+    registration_page.open_registration_form()
+    registration_page.fill_registration_details(
+        id_number=registration_data.id_number,
+        name=registration_data.name,
+        phone=registration_data.phone,
+        email=registration_data.email,
+    )
+    registration_page.select_disability_option("No")
+    registration_page.accept_consent_and_proceed()
+    registration_page.verify_registration_step_two()
 
-# Retrieve secure test data from the environment
-def test_uda_registration(page: Page):
-    test_id_number = os.getenv("TEST_ID_NUMBER")
-    test_phone = os.getenv("TEST_PHONE")
-    test_name = os.getenv("TEST_NAME")
-    test_email = os.getenv("TEST_EMAIL")
 
-    page.goto(BASE_URL)
+@pytest.mark.parametrize(
+    "link_name, expected_url, expected_heading",
+    [
+        ("About Us", "about", "About Us"),
+        ("Events", "events", "Events"),
+        ("News", "news", "News"),
+        ("Resource Center", "downloads", "Downloads"),
+    ],
+)
+@pytest.mark.regression
+def test_navbar_navigation(home_page: HomePage, link_name: str, expected_url: str, expected_heading: str):
+    """Parametrized test for top navbar link navigation and section rendering."""
+    home_page.navigate_home()
+    home_page.click_nav_link(link_name)
+    home_page.verify_url_contains(expected_url)
+    home_page.verify_page_heading(expected_heading)
 
-    # Navigate to the registration page and wait for the form section to render
-    page.get_by_role("link", name="Register Here", exact=True).click()
-    expect (page.get_by_role("paragraph").filter (has_text="Personal Details")).to_be_visible()
 
-    # Dismiss the initial instructions modal
-    page.get_by_role("button", name="Done").click()
-
-    # Fill standard text inputs
-    page.get_by_role("textbox", name="ID/Passport No").fill(test_id_number)
-    page.get_by_role("textbox", name="e.g. Samoei").fill(test_name)
-    page.get_by_role("textbox", name="07XXXXXXXX").fill(test_phone)
-    page.get_by_role("textbox", name="example@email.com").fill(test_email)
-   
-    # Handle the custom React dropdown (rc-select)
-    page.locator("#rc_select_1").click()
-    # Use exact=True to strictly match 'No', and .nth(1) to target the active dropdown in the DOM
-    page.get_by_text("No", exact=True).nth(1).click()
-    
-    page.get_by_role("checkbox", name="I agree to receive periodic").click()
-    page.get_by_role("button", name="Next").click()
-    expect(page.get_by_role("heading", name="Grassroots Election").first).to_be_visible()
-    
-
-# Parametrize runs this single function multiple times with different data sets
-@pytest.mark.parametrize("link_name, expected_url, expected_heading", [
-    ("About Us", "about", "About Us"),
-    ("Events", "events", "Events"),
-    ("News", "news", "News"),
-    ("Resource Center", "downloads", "Downloads"),
-])
-
-def test_navbar(page: Page, link_name, expected_url, expected_heading):
-    page.goto(BASE_URL)
-
-    # page.get_by_role("link", name="About Us").first.click()
-    # expect(page).to_have_url(re.compile("about"))
-    # expect(page.get_by_role("heading", name="About Us")).to_be_visible()
-    
-    # page.pause()
-    # Use .first to ensure we click the top navbar link, bypassing any duplicate footer links
-    page.get_by_role("link", name=link_name).first.click()
-    expect(page).to_have_url(re.compile(expected_url))
-    expect(page.get_by_role("heading", name=expected_heading)).to_be_visible()
+@pytest.mark.smoke
+def test_footer_sections(home_page: HomePage):
+    """Verify visibility of footer navigation headings and essential links."""
+    home_page.navigate_home()
+    home_page.verify_footer_elements()
